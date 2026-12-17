@@ -24,6 +24,7 @@ export type Database = {
           started_at: string
           state: string
         }
+        ComputedFields: never
         Insert: {
           attempt_id: string
           finished_at?: string | null
@@ -64,6 +65,7 @@ export type Database = {
           outcome: string
           provider_message_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           created_at?: string
@@ -107,6 +109,7 @@ export type Database = {
           sent_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           gmail_message_id?: string | null
@@ -147,6 +150,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date?: string | null
@@ -176,6 +180,7 @@ export type Database = {
           media_url: string
           title: string | null
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -206,6 +211,7 @@ export type Database = {
           phone: string | null
           subject: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -243,6 +249,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date?: string | null
@@ -275,6 +282,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
