@@ -36,6 +36,13 @@
       "when": 1792167137593,
       "tag": "0004_admin_mfa_assurance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798621757925,
+      "tag": "0005_restrict_public_message_inserts",
+      "breakpoints": true
     }
   ]
 }

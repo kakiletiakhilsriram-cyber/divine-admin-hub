@@ -49,6 +49,22 @@ await denied("SELECT public.admin_contact_enquiries()");
 await denied(begin,[ref,attempt,'faq','visitor@example.com']);
 await denied('SELECT * FROM public.contact_email_events');
 await denied('INSERT INTO public.contact_email_events(message_id,event_key,kind,outcome,detail) VALUES($1,$2,$3,$4,$5)',[ref,'forged','faq_reply','sent','forged']);
+// Direct visitor inserts must look like a fresh, valid enquiry.
+await db.exec('RESET ROLE; BEGIN;');
+await db.exec(await readFile(new URL('../drizzle/migrations/0005_restrict_public_message_inserts.sql',import.meta.url),'utf8'));
+await db.exec('COMMIT; SET ROLE anon;');
+const direct=(extra={})=>{
+  const row={name:'Direct',email:'direct@example.com',phone:null,subject:'Hours',message:'Open today?',...extra};
+  const keys=Object.keys(row);
+  return [`INSERT INTO public.messages(${keys.join(',')}) VALUES(${keys.map((_,i)=>`$${i+1}`).join(',')})`,Object.values(row)];
+};
+for(const bad of [{is_read:true},{created_at:'2020-01-01T00:00:00Z'},{message:'  '},{message:'a'.repeat(5001)},{email:'nope'},{name:'a\nb'}]) await denied(...direct(bad));
+await db.exec('BEGIN;');
+await query(...direct());
+await query(...direct({phone:'9876543210',enquiry_status:'closed'}));
+await db.exec('RESET ROLE;');
+check(await query("SELECT enquiry_status FROM public.messages WHERE name='Direct'"),[{enquiry_status:'new'},{enquiry_status:'new'}]);
+await db.exec('ROLLBACK;');
 await db.exec('RESET ROLE; SET ROLE authenticated;');
 await denied('SELECT public.admin_contact_enquiries()');
 await denied(finish,[ref,attempt,'sent','forged']);
