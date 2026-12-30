@@ -7,16 +7,17 @@ Scope: dev-2 only. Do not merge main, promote production, run final contact cuto
 - `submit-contact` preserves configured origins and explicitly includes the single owner-approved stable dev-2 origin. Unknown/similar hostnames remain blocked. Missing base configuration still fails closed.
 - Single-line metadata rejects control characters. The form and backend share address validation; message bodies retain multiline/Telugu support.
 - `contact-automation-event` handles withheld addresses on the admin-review route by looking up the stored enquiry. The existing claim RPC still validates the row and prevents duplicate claims. FAQ validation remains strict. No SQL migration or running n8n graph change is needed.
-- MCP build integration, tool definitions and unused OAuth consent page are removed. A minimal `mcp` retirement function returns 410 without reading a token or accessing the database. Deploy it over the old endpoint; source removal alone does not remove an already deployed function.
+- MCP build integration, generated manifest, tool definitions and unused OAuth consent page are removed. A minimal `mcp` retirement function returns 410 without reading a token or accessing the database. It is only needed if an old endpoint is deployed; source removal alone does not remove an already deployed function.
 - npm/package-lock.json is the dependency source of truth; the redundant Bun lockfile is removed. Use `npm ci` and `npm run build`.
 
 ## Backend deployment (shared by dev and production)
 
-Deploy these functions from the reviewed dev-2 commit, including their `_shared` imports:
+Deploy the two contact functions from the reviewed dev-2 commit, including their `_shared` imports:
 
 1. `submit-contact` (includes `contact.ts`, `contact-validation.ts`, `contact-origins.ts` and existing runtime).
 2. `contact-automation-event` (includes `contact-automation.ts` and `contact-validation.ts`).
-3. `mcp` (the retirement endpoint). Preserve the gateway's existing JWT protection; an unauthenticated 401 from the gateway is also a closed endpoint. An authenticated request reaching the function returns 410.
+
+The live function inventory currently lists only the three contact functions; a read-only request to `/functions/v1/mcp` returned 404. Do not create a new MCP deployment in this state. If another environment still has the old function, deploy the retirement endpoint over it while preserving gateway JWT protection. An authenticated request reaching that replacement returns 410.
 
 No new secrets, changed database permissions or migrations are required. Do not expose current secrets to deploy. The configured origins are preserved, and the new dev origin is versioned in the function code. Vercel frontend deployment does not deploy these functions.
 
