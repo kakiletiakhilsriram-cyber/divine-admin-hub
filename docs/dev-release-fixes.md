@@ -8,7 +8,9 @@ Scope: dev-2 only. Do not merge main, promote production, run final contact cuto
 - Single-line metadata rejects control characters. The form and backend share address validation; message bodies retain multiline/Telugu support.
 - `contact-automation-event` handles withheld addresses on the admin-review route by looking up the stored enquiry. The existing claim RPC still validates the row and prevents duplicate claims. FAQ validation remains strict. No SQL migration or running n8n graph change is needed.
 - MCP build integration, generated manifest, tool definitions and unused OAuth consent page are removed. A minimal `mcp` retirement function returns 410 without reading a token or accessing the database. It is only needed if an old endpoint is deployed; source removal alone does not remove an already deployed function.
-- npm/package-lock.json is the dependency source of truth; the redundant Bun lockfile is removed. Use `npm ci` and `npm run build`.
+- Local verification uses npm/package-lock.json: `npm ci` and `npm run build`. The redundant text `bun.lock` was removed with the MCP dependency. Lovable's existing binary `bun.lockb` and its subsequent host-generated update are preserved; do not overwrite those concurrent host changes during deployment.
+
+Lovable subsequently applied `0005_restrict_public_message_inserts` and committed its tests on dev-2. This restricts the legacy insert policy without removing it, so the production form remains compatible before final cutover. The owner-triggered change is preserved; do not reapply or undo it while deploying these functions. The expanded isolated contact database suite passes 41 checks.
 
 ## Backend deployment (shared by dev and production)
 
