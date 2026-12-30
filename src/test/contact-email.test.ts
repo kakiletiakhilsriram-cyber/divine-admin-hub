@@ -23,7 +23,7 @@ describe('server enquiry validation and Gmail notification', () => {
   });
 
   it('always addresses the admin and uses the visitor as Reply-To, preserving Telugu in the body', () => {
-    const enquiry = validateEnquiry({ ...input, subject: 'Hello\r\nBcc: attacker@example.com' });
+    const enquiry = validateEnquiry({ ...input, subject: 'Hello Bcc: is ordinary body text' });
     const raw = gmailMessage(enquiry).replace(/-/g, '+').replace(/_/g, '/');
     const mime = atob(raw);
     const [headers, body] = mime.split('\r\n\r\n');
@@ -32,6 +32,20 @@ describe('server enquiry validation and Gmail notification', () => {
     expect(headers).not.toContain('Bcc:');
     const decoded = new TextDecoder().decode(Uint8Array.from(atob(body.replace(/\r\n/g, '')), (c) => c.charCodeAt(0)));
     expect(decoded).toContain(input.message);
+  });
+
+  it.each(['name', 'subject', 'email'])('rejects control characters in %s before notification formatting', (field) => {
+    for (const control of ['\n', '\r', '\t', '\0', '\u007f', '\u0085', '\u2028', '\u2029']) {
+      expect(() => validateEnquiry({ ...input, [field]: `${input[field as keyof typeof input]}${control}` })).toThrow();
+    }
+  });
+
+  it.each(['a,b@example.com', 'a;b@example.com', '<visitor@example.com>'])('rejects an address the automation cannot trust: %s', (email) => {
+    expect(() => validateEnquiry({ ...input, email })).toThrow('Invalid email');
+  });
+
+  it('allows multiline message content and ordinary Telugu metadata', () => {
+    expect(validateEnquiry({ ...input, name: 'రామ భక్తుడు', subject: 'ఆలయ సమాచారం', message: 'First line\nSecond line' }).message).toContain('\n');
   });
 
   it('treats rejected Gmail authorization as a failure without sending email', async () => {

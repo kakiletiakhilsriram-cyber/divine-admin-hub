@@ -1,57 +1,39 @@
-# Temple enquiry FAQ automation
+# Temple enquiry automation runbook
 
-Status: prepared and tested as an unpublished local n8n 2.43.5 draft on 15 October 2026. It is not sending automatic replies yet.
+## Current installation
 
-The temple owner approved the four English answers in `approved-faq.json`: visiting hours, entry fee, special pujas and prasadam. There is no AI integration or AI usage charge. Matching is deliberately conservative: additional conditions, unsupported wording, non-English questions and unknown subject context require admin review.
+The configured responder is **Temple Enquiry Responses - tracked rollout** (local workflow `h8UkoubeBu4QbTQa`). During rollout, the owner confirmed one approved FAQ response, one admin-review notification, and the corresponding dashboard history. Replays of those references were stopped by the database claim. These are completed historical checks, not a statement about the current host or scheduler's uptime.
 
-## Workflow
+The original **Temple Enquiry Responses** workflow must remain unpublished. Do not import or enable a second responder. The tracked JSON export in this repository is a credential-free, disabled template; it is not a live configuration backup. Publishing or changing a Git branch does not update n8n. Normal operation requires the self-hosted Windows host to be awake, online, and running n8n.
 
-Gmail Trigger → validate notification and match FAQ → delivery gate → persistent reference deduplication → FAQ/admin branch → visitor answer or admin review notification.
+## Message flow
 
-The Gmail trigger polls every minute for the website's own notification emails, including read messages. Full message parsing is required for the visitor's Reply-To and enquiry text. The router checks the original subject/reference, sender/recipient, known body format and a single Reply-To matching the body email. These are input checks, not a cryptographic attestation. The Gmail account remains the trust boundary.
+1. The website backend stores the enquiry and notification outbox transactionally, then attempts Gmail delivery to the temple inbox.
+2. The Gmail trigger polls for original `[Temple enquiry]` notifications. The approved FAQ matcher uses only the owner's supplied answers; an unmatched question goes to admin review.
+3. Before either outgoing email, the HTTP node claims the enquiry in the database through `contact-automation-event` with its private Header Auth credential. A repeated/concurrent claim returns `allowed:false`, preventing a second send.
+4. Gmail sends an approved answer to the validated visitor address, or a review notification to the temple. A result callback records provider acceptance or uncertain delivery in the timeline. Acceptance does not prove inbox delivery.
+5. Subsequent visitor replies go to the temple for personal handling. The admin marks Replied/Closed explicitly; Gmail conversations are not automatically synchronized back to the website.
 
-Matched replies contain only the approved answer(s), disclose that they are automatic, and invite the visitor to reply for personal help. The recipient is the validated visitor Reply-To, never the notification's From address. An unmatched enquiry instead creates an `[Admin review]` email to `ramalayamkyp@gmail.com`, with the original question and reference. The original website notification remains available for a personal reply. Follow-up visitor emails and outgoing automatic responses do not match the trigger's original-notification filter.
+The stable dev release fixes do not require editing the running workflow. The updated tracking endpoint supports the existing router's admin-only fallback with an empty visitor address by resolving the stored row. It does not relax FAQ recipient checks.
 
-## Files and verification
+## Credentials and deployment
 
-- `faq-router.cjs`: approved answers, conservative question matching, notification checks and delivery-mode rules.
-- `approved-faq.json`: readable approved questions and answers.
-- `temple-faq-workflow.json`: portable preview export; no credentials, local account identifiers or pinned data.
-- `build-workflow.cjs`: regenerates the export after router changes, always with delivery off and outgoing nodes disabled.
-- `verify-faq.cjs`: meaningful offline tests using synthetic messages.
+Use the existing Gmail credential and the dedicated `Authorization: Bearer ...` Header Auth credential selected on all five HTTP nodes. Never paste secrets into workflow code, JSON, Git, chat, screenshots or logs. See [backend and initial provisioning](../../docs/contact-enquiry-tracking.md). Its migration was applied during rollout; do not apply it again or run both migration copies.
 
-From the repository root, with Node.js available:
+For a genuinely new installation, import `temple-faq-tracked-workflow.json` unpublished, select credentials, and perform a controlled test with an owner-approved recipient and fresh `startAfter` timestamp. After approval, enable both send nodes, set delivery mode to live, publish the replacement and leave the old responder unpublished. The exports remain off in Git intentionally. No automatic replies should be reconstructed for old enquiries.
 
-```text
-node automation/n8n/build-workflow.cjs
-node --test automation/n8n/verify-faq.cjs
-```
+## Monitoring and recovery
 
-Do not install n8n in the website's frontend dependency tree. Run it separately, and import the JSON into n8n. Select the temple's locally configured Gmail credential on the trigger and both Gmail action nodes. OAuth needs `gmail.readonly` and `gmail.send`; no token, secret, runtime database or credential export belongs in this repository.
+- Check that the intended workflow is published and Gmail checks are occurring. Check execution errors without sharing message bodies or credentials.
+- The website's initial notification retry worker is separate from n8n. This installation selected cron-job.org at a one-minute interval. Verify that existing job's enabled state and execution history before claiming retries are healthy. Do not add a second Vault/pg_cron schedule.
+- Gmail Send is not automatically retried: a timeout may occur after Gmail accepted the email. Inspect Gmail Sent for the reference before any manual resend. Never clear durable claims to retry blindly.
+- Only idempotent finish callbacks retry automatically (up to three times). If acceptance occurred but tracking failed, inspect the failed execution and retry only the result callback once the cause is fixed. Do not re-run the Gmail send node.
+- A processing claim older than ten minutes appears uncertain/Needs attention in the dashboard. Review it; it is not automatically reclaimed for another send.
+- A failed begin callback sends nothing from the responder. The original enquiry and initial notification are still available. Investigate the backend/authentication error before retrying the failed callback.
+- The approved `startAfter` timestamp and existing claims protect historical enquiries. Do not reset either as a troubleshooting shortcut.
 
-The local UI tests used seven synthetic inputs: all four approved questions, one unsupported question, one duplicate and one reply. The router produced five previews (four FAQ and one admin). With outgoing Gmail nodes disabled, routing selected four visitor items and one admin item. A fresh replay stopped at the persistent deduplication node. Temporary pinned data was removed and the unpublished draft was checked after reload. Actual outgoing automatic email delivery is still unverified.
+## Changing approved FAQs
 
-## Controlled test and release
+Obtain owner-approved facts first. Edit `approved-faq.json` and the corresponding answers/patterns in `faq-router.cjs`; test intended wording and ambiguous questions with `npm run test:faq`. Regenerate exports with `node automation/n8n/build-workflow.cjs` followed by `node automation/n8n/build-tracked-workflow.cjs` and review them. Update the existing running workflow deliberately through a staged test; do not enable an additional imported copy. The old untracked export is retained only as the generator's input, not as the recommended production responder.
 
-1. Keep the workflow unpublished while preparing a controlled test.
-2. Run the instance with `N8N_CONCURRENCY_PRODUCTION_LIMIT=1` before enabling production delivery. This serializes production executions for this small single-instance setup; do not run parallel manual executions or another copy of this workflow. Restart the instance after changing its environment.
-3. In the router's `DELIVERY` object, select `deliveryMode: 'test'`, set `testRecipient` to another email address controlled by the owner, and set `startAfter` to the current UTC ISO timestamp before submitting a new test enquiry. Missing/invalid timestamps fail closed. Test mode permits only the nominated visitor address. Old notifications are not eligible.
-4. Enable the sending nodes only for this controlled test, and submit a fresh enquiry through the website preview. Confirm the exact response, recipient, reference and Reply-To in the received email. Test one unmatched enquiry and the admin notification. Then verify that a visitor reply does not receive another automatic reply and a replay does not send again.
-5. Review the resulting behavior with the owner before changing to `deliveryMode: 'live'`, setting a fresh cutover timestamp and publishing. Check that all temporary pinned inputs are removed. Do not enable another copy of the workflow.
-6. For routine local use, keep the computer awake and n8n running. A local instance is not always-on hosting. Move to managed server infrastructure, backups and monitoring before depending on continuous availability.
-
-The delivery gate is separate from n8n's publish state: publishing a fresh export alone cannot send emails. The exported Gmail sending nodes are also disabled. Manual execution of an individual sending node can bypass upstream conditions after that node is enabled, so use complete controlled test runs.
-
-## Deduplication and recovery limits
-
-The built-in Remove Duplicates node remembers attempted references in n8n's database, up to a configured 10,000 entries. Batch duplicates are also removed by the router. Sequential replay was verified; this does not provide an exactly-once delivery guarantee or an atomic distributed claim. Serialize executions as described above. Monitor history capacity; do not clear it casually.
-
-References are recorded before sending. A failed or uncertain Gmail send therefore needs manual review: check Gmail Sent for the reference before retrying the failed sending step. Re-running the whole workflow deliberately does not send another automatic response for a remembered reference. Automated retries are disabled on Gmail action nodes to avoid blind duplicate sends. The website-to-admin notification's separate durable retry worker is unaffected.
-
-Back up the local n8n database and its credential-encryption key together while the instance is stopped. Limit execution-data retention. Configure failure alerts before production use. Google OAuth credentials left in External Testing can expire after seven days; resolve authorization lifecycle before continuous use.
-
-## Updating answers
-
-Obtain owner approval first. Update the FAQ list and supported patterns in `faq-router.cjs`, add tests for intended matches and important exceptions, then regenerate and verify the export. The standalone JSON file does not live-sync into an already imported n8n workflow. Reimport/update the unpublished draft deliberately and repeat preview and controlled-delivery checks.
-
-References: [n8n Gmail setup](https://docs.n8n.io/integrations/builtin/credentials/google/oauth-single-service/), [Remove Duplicates behavior](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.removeduplicates/).
+See [dev release deployment and acceptance](../../docs/dev-release-fixes.md) for the current release gate. No production merge, final database cutover or authenticator enrolment is implied by this document.

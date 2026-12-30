@@ -1,10 +1,11 @@
 import { validateEnquiry } from '../_shared/contact.ts';
+import { contactAllowedOrigins } from '../_shared/contact-origins.ts';
 import { deliverOne, gmailCredentials, requiredEnv, serviceClient } from '../_shared/contact-runtime.ts';
 
 Deno.serve(async (request) => {
   let allowedOrigins: string[];
   try {
-    allowedOrigins = requiredEnv('CONTACT_ALLOWED_ORIGINS').split(',').map((origin) => origin.trim());
+    allowedOrigins = contactAllowedOrigins(requiredEnv('CONTACT_ALLOWED_ORIGINS'));
   } catch {
     return Response.json({ error: 'Contact service is not configured' }, { status: 503 });
   }

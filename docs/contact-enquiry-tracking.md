@@ -15,6 +15,8 @@ Gmail acceptance means the provider accepted the request. It does not prove inbo
 
 ## Deployment order (shared backend)
 
+These numbered steps are initial provisioning instructions. The existing backend migration, credentials and tracked workflow were set up and controlled deliveries were confirmed previously. Do not repeat provisioning or import a second active workflow when releasing frontend fixes. See [the current runbook](../automation/n8n/README.md).
+
 This repository uses one Lovable/Supabase backend for preview and live. Applying a migration affects both. No cutover SQL, existing messages, existing outbox rows, or live n8n workflow need to be deleted.
 
 1. Apply **one copy** of `supabase/migrations/20261015000100_contact_enquiry_tracking.sql` through the backend owner/deployment tool. The identical Drizzle migration is `drizzle/migrations/0003_contact_enquiry_tracking.sql` and its journal entry; use the project's normal migration runner. **Do not execute both copies**. Existing migrations used empty Drizzle snapshots/schema; preserve the manual SQL migration history, rather than generating schema diffs against a blank schema.
@@ -29,7 +31,9 @@ If only the migration/dashboard are deployed, website notification history and m
 
 ## Delivery and failure behavior
 
-The endpoint accepts only begin/finish events with a valid enquiry/attempt UUID and known route/outcome. A begin call checks the visitor email against the stored enquiry, locks the enquiry, and creates a unique durable claim. Concurrent or repeated claims return allowed:false, so the new workflow drops them before sending. PostgreSQL permissions restrict claim/finish RPCs to service_role; only the backend endpoint uses them.
+The endpoint accepts only begin/finish events with a valid enquiry/attempt UUID and known route/outcome. A begin call checks the visitor email against the stored enquiry, locks the enquiry, and creates a unique durable claim. If the router withholds an untrusted address, only an admin-route claim may contain an empty address; the authenticated backend resolves the stored enquiry email by reference solely for the RPC row-match check. It never returns that address as a visitor-send destination. FAQ claims still require a valid address. Unknown enquiries and database failures stop before sending. This supports review of old malformed notifications without weakening visitor reply validation or needing a migration/workflow edit.
+
+Concurrent or repeated claims return allowed:false, so the workflow drops them before sending. PostgreSQL permissions restrict claim/finish RPCs to service_role; only the backend endpoint uses them.
 
 A successful Gmail node calls finish with the provider's message ID. An error-output branch records **uncertain**, since a timeout can happen after a provider accepted an email. Gmail Send is never automatically retried. Result callbacks are idempotent and can retry up to three times. If a callback fails after Gmail accepted a message, execution fails visibly in n8n; a processing claim older than ten minutes appears as unconfirmed in the dashboard's Needs attention filter. It does not get reclaimed for another send. Admins must inspect Gmail Sent and the n8n execution before any manual follow-up. A begin/callback outage requires investigation; this workflow does not promise automatic recovery or exactly-once delivery.
 

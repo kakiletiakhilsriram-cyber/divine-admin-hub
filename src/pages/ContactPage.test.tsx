@@ -32,6 +32,24 @@ function completeRequiredFields() {
 }
 
 describe('contact phone input', () => {
+  it('rejects unsafe single-line metadata before contacting the backend', () => {
+    render(<ContactPage />);
+    completeRequiredFields();
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Visitor\u2028Extra line' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Send Message' }).closest('form')!);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(errorToast).toHaveBeenCalledWith('Name, email and subject must each be on one line without control characters');
+  });
+
+  it('rejects an address containing a comma before contacting the backend', () => {
+    render(<ContactPage />);
+    completeRequiredFields();
+    fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'visitor,other@example.com' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Send Message' }).closest('form')!);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(errorToast).toHaveBeenCalledWith('Please enter a valid email');
+  });
+
   it('keeps phone optional and stores an omitted phone as null', async () => {
     render(<ContactPage />);
     completeRequiredFields();

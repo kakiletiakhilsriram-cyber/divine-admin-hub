@@ -1,5 +1,5 @@
 import { requiredEnv, serviceClient } from '../_shared/contact-runtime.ts';
-import { validAutomationSecret, validateAutomationEvent } from '../_shared/contact-automation.ts';
+import { resolveAutomationVisitorEmail, validAutomationSecret, validateAutomationEvent } from '../_shared/contact-automation.ts';
 
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return Response.json({ error: 'Method not permitted' }, { status: 405 });
@@ -19,9 +19,15 @@ Deno.serve(async (request) => {
   } catch { return Response.json({ error: 'Invalid event' }, { status: 400 }); }
   try {
     const db = serviceClient();
+    const visitorEmail = event.action === 'begin'
+      ? await resolveAutomationVisitorEmail(event, async (reference) => {
+        const { data, error } = await db.from('messages').select('email').eq('id', reference).single();
+        if (error || !data) throw new Error('Enquiry unavailable');
+        return data.email;
+      }) : null;
     const result = event.action === 'begin'
       ? await db.rpc('begin_contact_automation', { p_message_id: event.reference, p_attempt_id: event.attemptId,
-        p_route: event.route, p_visitor_email: event.visitorEmail })
+        p_route: event.route, p_visitor_email: visitorEmail })
       : await db.rpc('finish_contact_automation', { p_message_id: event.reference, p_attempt_id: event.attemptId,
         p_outcome: event.outcome, p_provider_message_id: event.providerMessageId ?? null });
     if (result.error) return Response.json({ error: 'Event could not be recorded' }, { status: 409 });

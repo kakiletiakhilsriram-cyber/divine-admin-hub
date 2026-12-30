@@ -1,3 +1,5 @@
+import { isContactEmail, isSingleLineContactField } from './contact-validation.ts';
+
 export const ADMIN_EMAIL = 'ramalayamkyp@gmail.com';
 
 export interface Enquiry {
@@ -16,11 +18,12 @@ export function validateEnquiry(input: unknown): Enquiry {
   const fields: Record<string, string> = {};
   for (const [key, limit] of Object.entries(limits)) {
     if (typeof value[key] !== 'string') throw new Error(`Invalid ${key}`);
+    if (key !== 'message' && !isSingleLineContactField(value[key] as string)) throw new Error(`Invalid ${key}`);
     const text = (value[key] as string).trim();
     if (!text || text.length > limit) throw new Error(`Invalid ${key}`);
     fields[key] = text;
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) throw new Error('Invalid email');
+  if (!isContactEmail(fields.email)) throw new Error('Invalid email');
   if (typeof value.request_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.request_id)) {
     throw new Error('Invalid request reference');
   }

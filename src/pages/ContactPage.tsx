@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { MapPin, Mail, Clock, Send } from 'lucide-react';
 import contactImage from '../assets/contact/contact.jpg';
+import { isContactEmail, isSingleLineContactField } from '../../supabase/functions/_shared/contact-validation';
 
 const ContactPage = () => {
   const [form, setForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
@@ -33,7 +34,11 @@ const ContactPage = () => {
       toast.error('Please fill in all required fields');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    if (![form.name, form.subject, form.email].every(isSingleLineContactField)) {
+      toast.error('Name, email and subject must each be on one line without control characters');
+      return;
+    }
+    if (!isContactEmail(form.email.trim())) {
       toast.error('Please enter a valid email');
       return;
     }
